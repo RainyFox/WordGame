@@ -13,4 +13,11 @@
     <PackageReference Include="Turso.Data.Sqlite.Provider" Version="0.8.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\..\Assets\Editor\VocabularyImport\VocabularyCsvParser.cs" Link="VocabularyImport\VocabularyCsvParser.cs" />
+    <Compile Include="..\..\Assets\Editor\VocabularyImport\VocabularyCsvReader.cs" Link="VocabularyImport\VocabularyCsvReader.cs" />
+    <Compile Include="..\..\Assets\Editor\VocabularyImport\VocabularyImportModels.cs" Link="VocabularyImport\VocabularyImportModels.cs" />
+    <Compile Include="..\..\Assets\Editor\VocabularyImport\VocabularyImportService.cs" Link="VocabularyImport\VocabularyImportService.cs" />
+  </ItemGroup>
+
 </Project>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -12,7 +13,7 @@ namespace WordGame.Editor.VocabularyImport
         const string DatabaseFileName = "WordGame.db";
         const string TestDatabaseDisplayName = "TestMode 資料庫";
         const string TemplateDatabaseDisplayName = "StreamingAssets 範本";
-        const string UpsertVocabularySql = @"
+        internal const string UpsertVocabularySql = @"
             INSERT INTO Vocabulary
                 (番号, 単語, かな, 中国語, 例, タイプ, 備考)
             VALUES
@@ -24,7 +25,7 @@ namespace WordGame.Editor.VocabularyImport
                 例 = excluded.例,
                 タイプ = excluded.タイプ,
                 備考 = excluded.備考";
-        const string SelectVocabularySql = @"
+        internal const string SelectVocabularySql = @"
             SELECT 番号, 単語, かな, 中国語, 例, タイプ, 備考
             FROM Vocabulary
             ORDER BY 番号";
@@ -110,7 +111,7 @@ namespace WordGame.Editor.VocabularyImport
                 throw new FileNotFoundException($"找不到 {displayName}：{databasePath}");
         }
 
-        static Dictionary<int, VocabularyRecord> BuildTargetRecords(
+        internal static Dictionary<int, VocabularyRecord> BuildTargetRecords(
             IReadOnlyDictionary<int, VocabularyRecord> existingRecords,
             IReadOnlyList<VocabularyRecord> csvRecords)
         {
@@ -123,7 +124,7 @@ namespace WordGame.Editor.VocabularyImport
             return targetRecords;
         }
 
-        static DatabaseImportPlan BuildDatabasePlan(
+        internal static DatabaseImportPlan BuildDatabasePlan(
             string displayName,
             string databasePath,
             IReadOnlyDictionary<int, VocabularyRecord> existingRecords,
@@ -164,7 +165,7 @@ namespace WordGame.Editor.VocabularyImport
             ref int updatedCount,
             ref int unchangedCount)
         {
-            if (!existingRecords.TryGetValue(targetRecord.Number, out VocabularyRecord existingRecord))
+            if (!existingRecords.TryGetValue(targetRecord.Number, out var existingRecord))
             {
                 recordsToWrite.Add(targetRecord);
                 addedCount++;
@@ -229,7 +230,7 @@ namespace WordGame.Editor.VocabularyImport
             }
         }
 
-        static VocabularyRecord ReadVocabularyRecord(SqliteDataReader reader)
+        internal static VocabularyRecord ReadVocabularyRecord(DbDataReader reader)
         {
             return new VocabularyRecord(
                 reader.GetInt32(0),
@@ -241,11 +242,11 @@ namespace WordGame.Editor.VocabularyImport
                 ReadText(reader, 6));
         }
 
-        static string ReadText(SqliteDataReader reader, int ordinal)
+        static string ReadText(DbDataReader reader, int ordinal)
         {
             return reader.IsDBNull(ordinal)
                 ? string.Empty
-                : Convert.ToString(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+                : Convert.ToString(reader.GetValue(ordinal), CultureInfo.InvariantCulture) ?? string.Empty;
         }
 
         string CreateBackupDirectory()

@@ -18,6 +18,10 @@ builder.Services.AddSingleton<IWordGameDatabasePathResolver, WordGameDatabasePat
 builder.Services.AddSingleton<SqliteReadOnlyWordGameConnectionFactory>();
 builder.Services.AddSingleton<SqliteReadWriteWordGameConnectionFactory>();
 builder.Services.AddSingleton<TursoWordGameConnectionFactory>();
+builder.Services.AddKeyedSingleton<IReadWriteWordGameConnectionFactory>(
+    WordGameDatabaseSource.Turso,
+    (services, _) => services.GetRequiredService<TursoWordGameConnectionFactory>());
+builder.Services.AddSingleton<VocabularyUploadService>();
 builder.Services.AddScoped<WordGameDatabaseSelection>();
 builder.Services.AddScoped<IReadOnlyWordGameConnectionFactory>(services =>
     services.GetRequiredService<WordGameDatabaseSelection>().Source == WordGameDatabaseSource.Turso
@@ -44,6 +48,7 @@ app.UseStaticFiles();
 app.Use(DatabaseEndpoints.SelectDatabaseAsync);
 
 app.MapDatabaseEndpoints();
+app.MapVocabularyUploadEndpoints();
 app.MapPracticeEndpoints();
 
 app.MapFallbackToFile("index.html");

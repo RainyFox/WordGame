@@ -40,16 +40,21 @@
           可隨時展開同類型四選一，並分別保存兩個出題方向的熟練度。
         </p>
 
-        <dl class="database-summary">
-          <div>
-            <dt>可用單字</dt>
-            <dd id="vocabularyCount">—</dd>
-          </div>
-          <div>
-            <dt>資料來源</dt>
-            <dd id="databaseName">—</dd>
-          </div>
-        </dl>
+        <div class="database-overview">
+          <dl class="database-summary">
+            <div>
+              <dt>可用單字</dt>
+              <dd id="vocabularyCount">—</dd>
+            </div>
+            <div>
+              <dt>資料來源</dt>
+              <dd id="databaseName">—</dd>
+            </div>
+          </dl>
+          <button id="openVocabularyUpload" class="secondary-button vocabulary-upload-open" type="button">
+            上傳單字 CSV
+          </button>
+        </div>
       </div>
 
       <form id="setupForm" class="settings-card">
@@ -230,6 +235,24 @@
       </p>
     </section>
   </main>
+
+  <dialog id="vocabularyUploadDialog" class="settings-card vocabulary-upload-dialog"
+          aria-labelledby="vocabularyUploadTitle">
+    <h2 id="vocabularyUploadTitle">上傳單字 CSV</h2>
+    <p>選擇與 Unity 匯入工具相同格式的 UTF-8 CSV。</p>
+    <form id="vocabularyUploadForm">
+      <label class="field-label" for="vocabularyCsv">單字檔案</label>
+      <input id="vocabularyCsv" name="csv" type="file" accept=".csv,text/csv" required>
+      <p id="vocabularyUploadStatus" role="status"></p>
+      <ul id="vocabularyUploadChanges"></ul>
+      <p id="vocabularyUploadError" class="form-error" role="alert" hidden></p>
+      <div class="vocabulary-upload-actions">
+        <button id="previewVocabularyUpload" class="secondary-button" type="submit">預覽變更</button>
+        <button id="applyVocabularyUpload" class="primary-button" type="button" disabled>確認匯入</button>
+        <button id="closeVocabularyUpload" class="text-button" type="button">關閉</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="/app.js" defer></script>
 </body>

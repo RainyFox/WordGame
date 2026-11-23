@@ -7,7 +7,8 @@ It is kept outside `Assets` so Unity does not import or compile the web project.
 
 - Read vocabulary and store practice progress in the same database. The default
   is `../WordGame.db`. Turso can be selected in the Web backend configuration.
-- Do not modify the `Vocabulary` table from the practice application.
+- Keep `Vocabulary` read-only during practice. The CSV upload updates it after
+  an explicit preview and confirmation.
 - Update `UserProgress` and append completed answers to `PracticeHistory` while
   practicing. The history table and its timestamp index are created automatically
   with the first completed answer.
@@ -51,8 +52,7 @@ Phase 5 provides an ASP.NET Core practice application that:
 
 Practice sessions are kept in server memory and expire after eight hours of
 inactivity. Leaving after a wrong attempt records one wrong result; leaving an
-untouched question does not change progress. `Vocabulary` always remains
-read-only.
+untouched question does not change progress.
 
 ### Daily practice count
 
@@ -139,6 +139,25 @@ dotnet run --project WebApp/WordGame.Web/WordGame.Web.csproj -- --Database:UseTu
 Each practice session reads and saves progress in its selected database. If a
 Turso connection fails, choose Local SQLite in the settings menu to practice
 with the local database.
+
+### Import vocabulary
+
+On the practice settings screen, choose **上傳單字 CSV**, select a UTF-8 CSV,
+and choose **預覽變更**. Use the same columns as the Unity importer:
+`番号,単語,かな,中国語,例,タイプ,備考`. The number must be positive and unique
+within the file. Confirm to add new numbers and update existing ones.
+
+The import previews all three databases regardless of the selected practice
+source. It uses the project-root `WordGame.db` as the base, applies the CSV
+rows to it, and synchronizes that vocabulary to
+`Assets/StreamingAssets/WordGame.db` and the configured Turso database.
+Each destination keeps its extra entries and practice progress.
+
+Changed local databases are backed up under `DatabaseBackups/VocabularyImport`
+before writing. The two local files update before Turso. If Turso fails after
+the local update, preview and confirm the same CSV again to finish syncing.
+
+## Tests
 
 Run all tests:
 

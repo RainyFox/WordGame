@@ -13,8 +13,12 @@ namespace WordGame.Editor.VocabularyImport
 
         public static IReadOnlyList<VocabularyRecord> Read(string csvPath)
         {
-            string csvText = ReadUtf8File(csvPath);
-            IReadOnlyList<CsvRow> rows = VocabularyCsvParser.Parse(csvText);
+            return ReadText(ReadUtf8File(csvPath));
+        }
+
+        internal static IReadOnlyList<VocabularyRecord> ReadText(string csvText)
+        {
+            IReadOnlyList<CsvRow> rows = VocabularyCsvParser.Parse(csvText.TrimStart('\uFEFF'));
             if (rows.Count == 0)
                 throw new InvalidDataException("CSV 沒有標題列。");
 
@@ -140,7 +144,7 @@ namespace WordGame.Editor.VocabularyImport
                 out number) && number > 0;
 
             error = isValid
-                ? null
+                ? string.Empty
                 : $"第 {row.LineNumber} 行的番号「{text}」必須是大於 0 的整數。";
             return isValid;
         }

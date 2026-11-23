@@ -634,6 +634,111 @@ function abandonSessionOnPageHide() {
   }).catch(() => null);
 }
 
+function setUpVocabularyUpload() {
+  const dialog = document.querySelector("#vocabularyUploadDialog");
+  const form = document.querySelector("#vocabularyUploadForm");
+  const fileInput = document.querySelector("#vocabularyCsv");
+  const previewButton = document.querySelector("#previewVocabularyUpload");
+  const applyButton = document.querySelector("#applyVocabularyUpload");
+  const closeButton = document.querySelector("#closeVocabularyUpload");
+  const status = document.querySelector("#vocabularyUploadStatus");
+  const errorMessage = document.querySelector("#vocabularyUploadError");
+  const changes = document.querySelector("#vocabularyUploadChanges");
+  let previewId = null;
+  let busy = false;
+
+  function setBusy(value) {
+    busy = value;
+    fileInput.disabled = value;
+    previewButton.disabled = value;
+    applyButton.disabled = value || !previewId;
+    closeButton.disabled = value;
+  }
+
+  function resetPreview() {
+    previewId = null;
+    applyButton.disabled = true;
+    status.textContent = "";
+    errorMessage.hidden = true;
+    changes.replaceChildren();
+  }
+
+  function showError(error) {
+    status.textContent = "";
+    errorMessage.textContent = error.message;
+    errorMessage.hidden = false;
+  }
+
+  document.querySelector("#openVocabularyUpload").addEventListener("click", () => {
+    form.reset();
+    resetPreview();
+    dialog.showModal();
+  });
+  closeButton.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", event => {
+    if (busy)
+      event.preventDefault();
+  });
+  fileInput.addEventListener("change", resetPreview);
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const file = fileInput.files[0];
+    if (busy || !file)
+      return;
+
+    resetPreview();
+    setBusy(true);
+    status.textContent = "正在比對三個資料庫…";
+    try {
+      const preview = await fetchJson("/api/vocabulary/import/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: file
+      });
+      for (const database of preview.databases) {
+        const row = document.createElement("li");
+        row.textContent = `${database.name}：新增 ${database.addedCount} 筆，更新 ${database.updatedCount} 筆`;
+        changes.append(row);
+      }
+      previewId = preview.hasChanges ? preview.previewId : null;
+      status.textContent = preview.hasChanges
+        ? `CSV 共 ${preview.csvRecordCount} 筆。確認後會先同步兩份本機資料庫，再同步 Turso。`
+        : `CSV 共 ${preview.csvRecordCount} 筆。三個資料庫均已同步。`;
+    } catch (error) {
+      showError(error);
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  applyButton.addEventListener("click", async () => {
+    if (busy || !previewId)
+      return;
+
+    const request = { previewId };
+    previewId = null;
+    setBusy(true);
+    status.textContent = "正在匯入單字並同步 Turso…";
+    try {
+      const result = await fetchJson("/api/vocabulary/import/apply", {
+        method: "POST",
+        body: JSON.stringify(request)
+      });
+      status.textContent = result.backupDirectory
+        ? `三個資料庫已同步。本機備份位置：${result.backupDirectory}`
+        : "三個資料庫已同步。";
+    } catch (error) {
+      showError(error);
+    } finally {
+      setBusy(false);
+      if (state.databaseSource)
+        await selectDatabase(state.databaseSource);
+    }
+  });
+}
+
+setUpVocabularyUpload();
 elements.setupForm.addEventListener("submit", startPractice);
 elements.databaseSource.addEventListener("change", () => selectDatabase(elements.databaseSource.value));
 elements.answerForm.addEventListener("submit", submitAnswer);
