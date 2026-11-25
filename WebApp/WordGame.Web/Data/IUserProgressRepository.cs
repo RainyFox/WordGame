@@ -4,6 +4,12 @@ namespace WordGame.Web.Data;
 
 public interface IUserProgressRepository
 {
+    Task<PracticeHistoryResponse> GetHistoryAsync(
+        DateTimeOffset startInclusive,
+        DateTimeOffset endExclusive,
+        PracticeHistoryCursor? cursor,
+        CancellationToken cancellationToken);
+
     Task<int> CountAnswersAsync(
         DateTimeOffset startInclusive,
         DateTimeOffset endExclusive,

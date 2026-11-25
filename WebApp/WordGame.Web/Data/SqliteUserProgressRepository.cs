@@ -12,6 +12,7 @@ public sealed class SqliteUserProgressRepository(
 {
     const int MaximumProficiency = 5;
     const int IncorrectAnswerReviewDelayDays = 1;
+    const int HistoryPageSize = 30;
     const string CreateHistoryTableSql = """
         CREATE TABLE IF NOT EXISTS PracticeHistory (
             Id INTEGER PRIMARY KEY,
@@ -140,14 +141,10 @@ public sealed class SqliteUserProgressRepository(
     {
         await using DbConnection connection =
             await readConnectionFactory.OpenAsync(cancellationToken);
-        await using DbCommand command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT COUNT(*) FROM sqlite_master
-            WHERE type = 'table' AND name = 'PracticeHistory'
-            """;
-        if (Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) == 0)
+        if (!await HistoryExistsAsync(connection, cancellationToken))
             return 0;
 
+        await using DbCommand command = connection.CreateCommand();
         command.CommandText = """
             SELECT COUNT(*) FROM PracticeHistory
             WHERE AnsweredAt >= $start AND AnsweredAt < $end
@@ -155,6 +152,84 @@ public sealed class SqliteUserProgressRepository(
         command.AddParameter("$start", FormatTimestamp(startInclusive));
         command.AddParameter("$end", FormatTimestamp(endExclusive));
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
+    }
+
+    public async Task<PracticeHistoryResponse> GetHistoryAsync(
+        DateTimeOffset startInclusive,
+        DateTimeOffset endExclusive,
+        PracticeHistoryCursor? cursor,
+        CancellationToken cancellationToken)
+    {
+        await using DbConnection connection = await readConnectionFactory.OpenAsync(cancellationToken);
+        if (!await HistoryExistsAsync(connection, cancellationToken))
+            return new PracticeHistoryResponse([], null, cursor is null ? new(0, 0) : null);
+
+        PracticeHistorySummary? today = null;
+        if (cursor is null)
+        {
+            await using DbCommand totals = connection.CreateCommand();
+            totals.CommandText = """
+                SELECT COUNT(*), COALESCE(SUM(CASE WHEN IsCorrect = 1 THEN 1 ELSE 0 END), 0)
+                FROM PracticeHistory WHERE AnsweredAt >= $start AND AnsweredAt < $end
+                """;
+            totals.AddParameter("$start", FormatTimestamp(startInclusive));
+            totals.AddParameter("$end", FormatTimestamp(endExclusive));
+            await using DbDataReader summary = await totals.ExecuteReaderAsync(cancellationToken);
+            await summary.ReadAsync(cancellationToken);
+            today = new PracticeHistorySummary(summary.GetInt32(0), summary.GetInt32(1));
+        }
+
+        await using DbCommand command = connection.CreateCommand();
+        string where = cursor is null ? "" : "WHERE h.AnsweredAt < $before OR (h.AnsweredAt = $before AND h.Id < $id)";
+        command.CommandText = $"""
+            SELECT h.Id, h.Number, h.AnsweredAt, h.Mode, h.IsCorrect, v.単語, v.かな, v.中国語
+            FROM PracticeHistory h LEFT JOIN Vocabulary v ON v.番号 = h.Number
+            {where}
+            ORDER BY h.AnsweredAt DESC, h.Id DESC LIMIT {HistoryPageSize + 1}
+            """;
+        if (cursor is not null)
+        {
+            command.AddParameter("$before", cursor.AnsweredAt);
+            command.AddParameter("$id", long.Parse(cursor.Id, CultureInfo.InvariantCulture));
+        }
+
+        await using DbDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
+        var entries = new List<PracticeHistoryEntry>();
+        string? lastTimestamp = null;
+        bool hasMore = false;
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            if (entries.Count == HistoryPageSize)
+            {
+                hasMore = true;
+                break;
+            }
+            lastTimestamp = reader.GetString(2);
+            PracticeDirection? direction = reader.GetString(3) switch
+            {
+                nameof(PracticeDirection.JpToCn) => PracticeDirection.JpToCn,
+                nameof(PracticeDirection.CnToJp) => PracticeDirection.CnToJp,
+                _ => null
+            };
+            entries.Add(new PracticeHistoryEntry(
+                reader.GetInt64(0).ToString(CultureInfo.InvariantCulture),
+                reader.GetInt32(1),
+                DateTimeOffset.Parse(lastTimestamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
+                direction,
+                reader.GetInt32(4) == 1,
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.IsDBNull(7) ? null : reader.GetString(7)));
+        }
+        PracticeHistoryCursor? next = hasMore ? new(lastTimestamp!, entries[^1].Id) : null;
+        return new PracticeHistoryResponse(entries, next, today);
+    }
+
+    static async Task<bool> HistoryExistsAsync(DbConnection connection, CancellationToken cancellationToken)
+    {
+        await using DbCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'PracticeHistory'";
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken)) != 0;
     }
 
     public async Task<IReadOnlyList<ReviewCandidateProgress>> GetReviewCandidatesAsync(

@@ -23,6 +23,7 @@
         <span>今日練習</span>
         <span><strong id="todayPracticeCount">—</strong> 題</span>
       </div>
+      <button id="openPracticeHistory" class="secondary-button history-open" type="button" disabled>練習紀錄</button>
       <div id="connectionBadge" class="connection-badge connection-badge--loading">
         <span class="status-dot"></span>
         <span id="connectionText">正在連接資料庫</span>
@@ -141,6 +142,31 @@
           開始完全隨機練習
         </button>
       </form>
+    </section>
+
+    <section id="historyView" class="history-view" aria-labelledby="historyTitle" hidden>
+      <button id="closePracticeHistory" class="text-button" type="button">← 返回設定</button>
+      <div class="history-heading">
+        <h1 id="historyTitle">練習紀錄</h1>
+        <span id="historyDatabaseName"></span>
+      </div>
+      <div class="history-summary" aria-label="今日作答統計">
+        <div>
+          <span>今天完成</span>
+          <strong class="history-total"><span id="historyTodayCount">—</span> <small>題</small></strong>
+        </div>
+        <dl class="history-summary-totals">
+          <dt>答對</dt><dd id="historyTodayCorrect">—</dd>
+          <dt>答錯</dt><dd id="historyTodayWrong">—</dd>
+        </dl>
+      </div>
+      <div id="historyEntries" class="history-entries"></div>
+      <div class="history-footer">
+        <p id="historyStatus" role="status"></p>
+        <p id="historyError" class="form-error" role="alert" hidden></p>
+        <button id="retryPracticeHistory" class="secondary-button" type="button" hidden>重試</button>
+        <button id="loadMorePracticeHistory" class="secondary-button" type="button" hidden>載入更早紀錄</button>
+      </div>
     </section>
 
     <section id="practiceView" class="practice-view" hidden>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using WordGame.Web.Data;
 using WordGame.Web.Models;
 using WordGame.Web.Services;
@@ -12,6 +13,7 @@ public static class PracticeEndpoints
         RouteGroupBuilder group = endpoints.MapGroup("/api/practice");
         group.MapGet("/options", GetOptionsAsync);
         group.MapGet("/daily-summary", GetDailySummaryAsync);
+        group.MapGet("/history", GetHistoryAsync);
         group.MapPost("/sessions", StartSessionAsync);
         group.MapPost("/sessions/{sessionId:guid}/answer", SubmitAnswerAsync);
         group.MapPost("/sessions/{sessionId:guid}/reveal", RevealAnswerAsync);
@@ -34,6 +36,35 @@ public static class PracticeEndpoints
         {
             int count = await repository.CountAnswersAsync(start, end, cancellationToken);
             return Results.Ok(new DailyPracticeSummary(count));
+        }
+        catch (Exception exception)
+        {
+            return MapException(exception);
+        }
+    }
+
+    static async Task<IResult> GetHistoryAsync(
+        DateTimeOffset start,
+        DateTimeOffset end,
+        string? before,
+        string? beforeId,
+        HttpResponse response,
+        IUserProgressRepository repository,
+        CancellationToken cancellationToken)
+    {
+        if (end <= start || end - start > TimeSpan.FromHours(25))
+            return Results.BadRequest(new ApiErrorResponse("日期範圍無效。"));
+        if ((before is null) != (beforeId is null) ||
+            (before is not null && (before.Length > 64 ||
+                !DateTimeOffset.TryParse(before, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out _) ||
+                !long.TryParse(beforeId, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))))
+            return Results.BadRequest(new ApiErrorResponse("分頁位置無效。"));
+
+        try
+        {
+            response.Headers.CacheControl = "no-store";
+            var cursor = before is null ? null : new PracticeHistoryCursor(before, beforeId!);
+            return Results.Ok(await repository.GetHistoryAsync(start, end, cursor, cancellationToken));
         }
         catch (Exception exception)
         {

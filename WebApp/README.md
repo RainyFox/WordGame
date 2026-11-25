@@ -72,6 +72,15 @@ Daily counts start with this feature's first recorded answer. Existing
 `LastAnswer` values cannot recover repeated answers from before the update.
 Answers made in the Unity application are not added to the web history.
 
+### Recent practice history
+
+Choose **練習紀錄** next to today's practice count to view the selected local or
+Turso database's answers, newest first and grouped by the browser's local date.
+The page shows today's correct and wrong totals. Expand a word for its meaning,
+or load 30 older records at a time. Returning to settings keeps the current form.
+History reads use the existing table and return an empty list when it is absent.
+Turso history includes answers recorded by both the Web and Android apps.
+
 ### Correcting a result
 
 After a correct answer is revealed, the "這題算錯" button can change that

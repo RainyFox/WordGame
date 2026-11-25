@@ -6,6 +6,7 @@ const elements = {
   databaseSource: document.querySelector("#databaseSource"),
   todayPracticeSummary: document.querySelector("#todayPracticeSummary"),
   todayPracticeCount: document.querySelector("#todayPracticeCount"),
+  historyButton: document.querySelector("#openPracticeHistory"),
   setupView: document.querySelector("#setupView"),
   setupForm: document.querySelector("#setupForm"),
   minNumber: document.querySelector("#minNumber"),
@@ -82,8 +83,10 @@ async function initialize() {
 }
 
 async function selectDatabase(source) {
+  practiceHistory.close(false);
   const requestId = ++state.databaseOptionsRequest;
   state.databaseSource = source;
+  elements.historyButton.disabled = false;
   elements.databaseSource.value = source;
   elements.startButton.disabled = true;
   elements.connectionBadge.className = "connection-badge connection-badge--loading";
@@ -120,6 +123,7 @@ function getTodayRange() {
 async function refreshDailySummary() {
   if (!state.databaseSource)
     return;
+  practiceHistory.refreshForNewDay();
 
   const requestId = ++state.dailySummaryRequest;
   const range = getTodayRange();
@@ -251,6 +255,7 @@ function readPracticeSettings() {
 }
 
 function showPracticeView() {
+  elements.historyButton.hidden = true;
   elements.setupView.hidden = true;
   elements.practiceView.hidden = false;
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -554,6 +559,7 @@ async function endPractice() {
     state.readyForNext = false;
     elements.practiceView.hidden = true;
     elements.setupView.hidden = false;
+    elements.historyButton.hidden = false;
     elements.startButton.focus();
     refreshDailySummary();
   } catch (error) {
@@ -738,6 +744,191 @@ function setUpVocabularyUpload() {
   });
 }
 
+function setUpPracticeHistory() {
+  const view = document.querySelector("#historyView");
+  const back = document.querySelector("#closePracticeHistory");
+  const entries = document.querySelector("#historyEntries");
+  const status = document.querySelector("#historyStatus");
+  const errorMessage = document.querySelector("#historyError");
+  const retry = document.querySelector("#retryPracticeHistory");
+  const more = document.querySelector("#loadMorePracticeHistory");
+  const sourceLabel = document.querySelector("#historyDatabaseName");
+  const count = document.querySelector("#historyTodayCount");
+  const correct = document.querySelector("#historyTodayCorrect");
+  const wrong = document.querySelector("#historyTodayWrong");
+  const dateFormatter = new Intl.DateTimeFormat("zh-TW", { year: "numeric", month: "numeric", day: "numeric" });
+  const timeFormatter = new Intl.DateTimeFormat("zh-TW", { hour: "2-digit", minute: "2-digit", hour12: false });
+  const history = {
+    open: false, busy: false, request: 0, controller: null,
+    source: null, range: null, cursor: null, count: 0, scrollY: 0
+  };
+
+  function textElement(tag, text, className) {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    if (className)
+      element.className = className;
+    return element;
+  }
+
+  function appendEntries(rows) {
+    let firstSummary = null;
+    const today = new Date();
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    for (const row of rows) {
+      const date = new Date(row.answeredAt);
+      const day = date.toDateString();
+      let group = entries.lastElementChild;
+      if (!group || group.dataset.day !== day) {
+        group = document.createElement("section");
+        group.dataset.day = day;
+        const heading = document.createElement("div");
+        heading.className = "history-date-heading";
+        const label = day === today.toDateString() ? "今天"
+          : day === yesterday.toDateString() ? "昨天" : dateFormatter.format(date);
+        heading.append(textElement("h2", label));
+        if (label === "今天" || label === "昨天") {
+          const calendarDate = textElement("time", dateFormatter.format(date));
+          calendarDate.dateTime = date.toISOString();
+          heading.append(calendarDate);
+        }
+        group.append(heading);
+        entries.append(group);
+      }
+      const record = document.createElement("details");
+      record.className = "history-record";
+      const summary = document.createElement("summary");
+      const word = document.createElement("div");
+      word.append(textElement("h3", row.word?.trim() ? row.word : `番号 ${row.number}`));
+      if (row.word?.trim())
+        word.append(textElement("p", `番号 ${row.number}`, "history-record-number"));
+      const direction = { JpToCn: "日文 → 讀音", CnToJp: "中文 → 日文" }[row.direction];
+      const metadata = [row.reading, direction].filter(part => part?.trim()).join(" · ");
+      word.append(textElement("p", metadata || "出題方向未記錄", "history-word-meta"));
+      const result = document.createElement("div");
+      result.className = `history-record-result${row.isCorrect ? "" : " is-wrong"}`;
+      result.append(textElement("strong", row.isCorrect ? "答對" : "答錯"));
+      const time = textElement("time", timeFormatter.format(date));
+      time.dateTime = row.answeredAt;
+      result.append(time);
+      summary.append(word, result);
+      const meaning = row.word?.trim() ? row.translation : "目前題庫找不到這個單字。";
+      record.append(summary, textElement("p", meaning || "單字釋義未記錄。", "history-record-meaning"));
+      group.append(record);
+      firstSummary ??= summary;
+    }
+    return firstSummary;
+  }
+
+  async function load(reset = false) {
+    if (!history.open || history.busy)
+      return;
+    reset ||= history.range?.start !== getTodayRange().start;
+    if (reset) {
+      history.range = getTodayRange();
+      history.cursor = null;
+      history.count = 0;
+      entries.replaceChildren();
+      count.textContent = correct.textContent = wrong.textContent = "—";
+    }
+    history.busy = true;
+    const request = ++history.request;
+    const controller = new AbortController();
+    history.controller = controller;
+    errorMessage.hidden = retry.hidden = true;
+    more.hidden = true;
+    status.textContent = "正在載入練習紀錄…";
+    const query = new URLSearchParams(history.range);
+    if (history.cursor) {
+      query.set("before", history.cursor.answeredAt);
+      query.set("beforeId", history.cursor.id);
+    }
+    let reloadForNewDay = false;
+    try {
+      const page = await fetchJson(`/api/practice/history?${query}`, {
+        cache: "no-store",
+        signal: controller.signal,
+        headers: { "X-WordGame-Database": history.source }
+      });
+      if (request !== history.request || !history.open || history.source !== state.databaseSource)
+        return;
+      if (history.range.start !== getTodayRange().start) {
+        reloadForNewDay = true;
+        return;
+      }
+      const firstNewRecord = appendEntries(page.entries);
+      history.count += page.entries.length;
+      history.cursor = page.nextCursor;
+      if (page.today) {
+        count.textContent = numberFormatter.format(page.today.completedQuestions);
+        correct.textContent = numberFormatter.format(page.today.correctAnswers);
+        wrong.textContent = numberFormatter.format(page.today.wrongAnswers);
+        elements.todayPracticeCount.textContent = numberFormatter.format(page.today.completedQuestions);
+      }
+      status.textContent = history.count ? "" : "還沒有練習紀錄，完成作答後就會出現在這裡。";
+      more.hidden = !history.cursor;
+      if (!reset && firstNewRecord)
+        firstNewRecord.focus({ preventScroll: true });
+    } catch (error) {
+      if (request !== history.request || !history.open || error.name === "AbortError")
+        return;
+      status.textContent = "";
+      errorMessage.textContent = error.message;
+      errorMessage.hidden = retry.hidden = false;
+    } finally {
+      if (request === history.request) {
+        history.busy = false;
+        history.controller = null;
+        if (reloadForNewDay)
+          load(true);
+      }
+    }
+  }
+
+  function close(restoreFocus = true) {
+    if (!history.open)
+      return;
+    history.request++;
+    history.controller?.abort();
+    history.open = history.busy = false;
+    view.hidden = true;
+    elements.setupView.hidden = false;
+    elements.historyButton.hidden = false;
+    elements.todayPracticeSummary.hidden = false;
+    if (restoreFocus) {
+      elements.historyButton.focus({ preventScroll: true });
+      window.scrollTo(0, history.scrollY);
+    }
+  }
+
+  elements.historyButton.addEventListener("click", () => {
+    if (!state.databaseSource || state.sessionId || elements.databaseSource.disabled || history.open)
+      return;
+    history.open = true;
+    history.source = state.databaseSource;
+    history.scrollY = window.scrollY;
+    sourceLabel.textContent = databaseLabels[history.source];
+    elements.setupView.hidden = true;
+    elements.historyButton.hidden = true;
+    elements.todayPracticeSummary.hidden = true;
+    view.hidden = false;
+    window.scrollTo(0, 0);
+    back.focus({ preventScroll: true });
+    load(true);
+  });
+  back.addEventListener("click", () => close());
+  retry.addEventListener("click", () => load(history.count === 0));
+  more.addEventListener("click", () => load());
+  return {
+    close,
+    refreshForNewDay() {
+      if (history.open && !history.busy && history.range?.start !== getTodayRange().start)
+        load(true);
+    }
+  };
+}
+
+const practiceHistory = setUpPracticeHistory();
 setUpVocabularyUpload();
 elements.setupForm.addEventListener("submit", startPractice);
 elements.databaseSource.addEventListener("change", () => selectDatabase(elements.databaseSource.value));
