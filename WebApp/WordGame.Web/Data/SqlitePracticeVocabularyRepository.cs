@@ -31,7 +31,8 @@ public sealed class SqlitePracticeVocabularyRepository(
                COALESCE(かな, ''),
                COALESCE(中国語, ''),
                COALESCE(例, ''),
-               COALESCE(タイプ, '')
+               COALESCE(タイプ, ''),
+               COALESCE(備考, '')
         FROM Vocabulary
         WHERE 番号 = $number
         """;
@@ -212,6 +213,7 @@ public sealed class SqlitePracticeVocabularyRepository(
             reader.GetString(2),
             reader.GetString(3),
             reader.GetString(4),
-            reader.GetString(5));
+            reader.GetString(5),
+            reader.GetString(6));
     }
 }

@@ -31,7 +31,8 @@ public sealed record PracticeAnswerResponse(
 public sealed record PracticeRevealResponse(
     string Answer,
     string Translation,
-    string Example);
+    string Example,
+    string Note = "");
 
 public sealed record UserProgressResponse(
     int Proficiency,

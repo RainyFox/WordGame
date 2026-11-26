@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -8,7 +7,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Turso;
 using WordGame.Web.Data;
 using WordGame.Web.Models;
 using WordGame.Web.Tests.Support;
@@ -147,7 +145,7 @@ public sealed class PracticeHistoryWebTests
             }));
             builder.ConfigureServices(services => services.AddScoped<IReadOnlyWordGameConnectionFactory>(provider =>
                 provider.GetRequiredService<WordGameDatabaseSelection>().Source == WordGameDatabaseSource.Turso
-                    ? new FixtureTursoFactory(cloud.DatabasePath)
+                    ? new TestTursoConnectionFactory(cloud.DatabasePath)
                     : provider.GetRequiredService<SqliteReadOnlyWordGameConnectionFactory>()));
         });
         using HttpClient client = factory.CreateClient();
@@ -230,24 +228,5 @@ public sealed class PracticeHistoryWebTests
         command.Parameters.AddWithValue("$timestamp", timestamp.UtcDateTime.ToString("O", CultureInfo.InvariantCulture));
         command.Parameters.AddWithValue("$correct", correct ? 1 : 0);
         command.ExecuteNonQuery();
-    }
-
-    sealed class FixtureTursoFactory(string path) : IReadOnlyWordGameConnectionFactory
-    {
-        public async Task<DbConnection> OpenAsync(CancellationToken cancellationToken)
-        {
-            var settings = new DbConnectionStringBuilder { ["Data Source"] = path };
-            var connection = new TursoConnection(settings.ConnectionString);
-            try
-            {
-                await connection.OpenAsync(cancellationToken);
-                return connection;
-            }
-            catch
-            {
-                await connection.DisposeAsync();
-                throw;
-            }
-        }
     }
 }

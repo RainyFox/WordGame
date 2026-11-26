@@ -298,7 +298,8 @@ public sealed class PracticeSessionService(
         return new PracticeRevealResponse(
             GetExpectedAnswer(direction, vocabulary),
             translation,
-            RemoveParentheses(vocabulary.Example));
+            RemoveParentheses(vocabulary.Example),
+            vocabulary.Note);
     }
 
     static UserProgressResponse CreateProgressResponse(UserProgressRecord progress)

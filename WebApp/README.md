@@ -72,6 +72,12 @@ Daily counts start with this feature's first recorded answer. Existing
 `LastAnswer` values cannot recover repeated answers from before the update.
 Answers made in the Unity application are not added to the web history.
 
+### Vocabulary notes
+
+After an answer is revealed, notes from the vocabulary's `備考` field appear
+below its example sentence. Text and line breaks are preserved. HTTP, HTTPS,
+and `www.` links open in a new tab. Empty notes hide the notes row.
+
 ### Recent practice history
 
 Choose **練習紀錄** next to today's practice count to view the selected local or

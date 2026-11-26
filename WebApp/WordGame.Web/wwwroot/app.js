@@ -40,6 +40,8 @@ const elements = {
   revealedTranslation: document.querySelector("#revealedTranslation"),
   exampleRow: document.querySelector("#exampleRow"),
   revealedExample: document.querySelector("#revealedExample"),
+  noteRow: document.querySelector("#noteRow"),
+  revealedNote: document.querySelector("#revealedNote"),
   resultProficiency: document.querySelector("#resultProficiency"),
   resultNextReview: document.querySelector("#resultNextReview"),
   revealButton: document.querySelector("#revealButton"),
@@ -448,6 +450,9 @@ function showReveal(result) {
   elements.revealedTranslation.textContent = reveal.translation;
   elements.revealedExample.textContent = reveal.example;
   elements.exampleRow.hidden = !reveal.example;
+  const note = reveal.note ?? "";
+  renderNote(elements.revealedNote, note);
+  elements.noteRow.hidden = !note.trim();
   elements.resultProficiency.textContent = result.progress.proficiency;
   elements.resultNextReview.textContent = formatNextReview(result.progress.nextReview);
   elements.revealPanel.hidden = false;
@@ -458,6 +463,52 @@ function showReveal(result) {
   setMultipleChoiceVisibility(false, false);
   elements.nextButton.hidden = false;
   elements.nextButton.focus();
+}
+
+function renderNote(container, note) {
+  const urls = /(?:https?:\/\/|www\.)[^\s\p{Z}<>"“”‘’「」『』【】〈〉《》（），。、；：！？]+/giu;
+  const fragment = document.createDocumentFragment();
+  let position = 0;
+  for (const match of note.matchAll(urls)) {
+    const label = trimNoteUrl(match[0]);
+    fragment.append(document.createTextNode(note.slice(position, match.index)));
+    let destination;
+    try {
+      destination = new URL(/^https?:\/\//i.test(label) ? label : `https://${label}`);
+    } catch {
+      destination = null;
+    }
+    if (destination && (destination.protocol === "http:" || destination.protocol === "https:")) {
+      const link = document.createElement("a");
+      link.href = destination.href;
+      link.textContent = label;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      fragment.append(link);
+    } else {
+      fragment.append(document.createTextNode(label));
+    }
+    position = match.index + label.length;
+  }
+  fragment.append(document.createTextNode(note.slice(position)));
+  container.replaceChildren(fragment);
+}
+
+function trimNoteUrl(text) {
+  let url = text.replace(/[.,;:!?]+$/u, "");
+  const brackets = { ")": "(", "]": "[", "}": "{" };
+  while (url) {
+    const closing = url[url.length - 1];
+    const opening = brackets[closing];
+    if (!opening)
+      return url;
+    const closingCount = url.split(closing).length - 1;
+    const openingCount = url.split(opening).length - 1;
+    if (closingCount <= openingCount)
+      return url;
+    url = url.slice(0, -1).replace(/[.,;:!?]+$/u, "");
+  }
+  return url;
 }
 
 async function markAnswerWrong() {

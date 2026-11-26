@@ -6,4 +6,5 @@ public sealed record VocabularyEntry(
     string Kana,
     string Chinese,
     string Example,
-    string Type);
+    string Type,
+    string Note = "");
